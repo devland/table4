@@ -12,15 +12,35 @@ const db = new (require('./db.js'))({ config, flows: this.flows });
 module.exports = {
   'request': (request, response) => {
     const benchmarkStart = performance.now();
+    const handleError = (error) => {
+      utils.handleRequest(response, error);
+      request.destroy();
+      const benchmarkTime = (performance.now() - benchmarkStart).toFixed(3);
+      let label = 'error';
+      if (typeof error == 'string') {
+        label = error.split('@')[0];
+        error = undefined;
+      }
+      utils.log(`[${label}] [${response.statusCode}] ${request.url}/${body.method} (${benchmarkTime} ms, ${request.socket.remoteAddress})`, error);
+    }
     let data = '';
     let body = {};
     request.on('data', (chunk) => {
-      data += chunk;
+      try {
+        data += chunk;
+        if (data.length > config.maxBodySize) {
+          throw 'maxBodySize_exceeded';
+        }
+      }
+      catch (error) {
+        handleError(error);
+      }
     });
     request.on('end', async () => {
       try {
-        body = JSON.parse(data);
-        if (body.method == 'request' || !module.exports[body.method]) {
+        body = request.headers['content-type'] == 'application/json' ? JSON.parse(data) : data;
+        const method = body.method || request.headers['table4-method'];
+        if (method == 'request' || !module.exports[method]) {
           throw 'method_not_found';
         }
         request.table4 = { body };
@@ -45,40 +65,33 @@ module.exports = {
         if (request.table4.user) {
           allowed = allowed.concat(access[request.table4.user.type]);
         }
-        const method = request.table4.body.method;
         if (!allowed.includes('*') && !allowed.includes(method)) {
           throw 'access_denied';
         }
-        await module.exports[body.method](request, response);
+        await module.exports[method](request, response);
         const benchmarkTime = (performance.now() - benchmarkStart).toFixed(3);
-        utils.log(`[${response.statusCode}] ${request.url}/${body.method} (${benchmarkTime} ms, ${request.socket.remoteAddress})`);
+        utils.log(`[${response.statusCode}] ${request.url}/${method} (${benchmarkTime} ms, ${request.socket.remoteAddress})`);
       }
       catch (error) {
-        utils.handleRequest(response, error);
-        const benchmarkTime = (performance.now() - benchmarkStart).toFixed(3);
-        let label = 'error';
-        if (typeof error == 'string') {
-          label = error.split('@')[0];
-          error = undefined;
-        }
-        utils.log(`[${label}] [${response.statusCode}] ${request.url}/${body.method} (${benchmarkTime} ms, ${request.socket.remoteAddress})`, error);
+        handleError(error);
       }
+    });
+    request.on('error', (error) => {
+      handleError(error);
     });
   },
   'signup': (request, response) => {
     const user = db.users.getFirst({ email: request.table4.body.input.email });
-    if (!user) {
-      const hash = passhash.hash(request.table4.body.input.password, Buffer.from(config.secret));
-      const result = db.users.add({
-        email: request.table4.body.input.email,
-        password: hash,
-        type: config.users.client
-      });
-      utils.handleRequest(response, null, result);
-    }
-    else {
+    if (user) {
       throw 'email_taken';
     }
+    const hash = passhash.hash(request.table4.body.input.password, Buffer.from(config.secret));
+    const result = db.users.add({
+      email: request.table4.body.input.email,
+      password: hash,
+      type: config.users.client
+    });
+    utils.handleRequest(response, null, result);
   },
   'login': (request, response) => {
     const user = db.users.getFirst({ email: request.table4.body.input.email });
@@ -95,7 +108,7 @@ module.exports = {
       token,
       user_id: user.id
     }, config.tokenDuration);
-    if (!result.lastInsertRowid) {
+    if (!result.token) {
       throw new Error(util.inspect(result));
     }
     utils.handleRequest(response, null, { token });
@@ -336,24 +349,24 @@ module.exports = {
   },
   'getCart': (request, response) => {
     const input = request.table4.body.input;
-    db.cart.clean(config.tokenDuration);
-    const result = db.cart.get(input);
+    db.carts.clean(config.tokenDuration);
+    const result = db.carts.get(input);
     utils.handleRequest(response, null, result);
   },
   'updateCart': (request, response) => {
     const input = request.table4.body.input;
-    db.cart.clean(config.tokenDuration);
-    const result = db.cart.update(input);
+    db.carts.clean(config.tokenDuration);
+    const result = db.carts.update(input);
     utils.handleRequest(response, null, result);
   },
   'removeCart': (request, response) => {
     const input = request.table4.body.input;
-    const result = db.cart.remove(input);
+    const result = db.carts.remove(input);
     utils.handleRequest(response, null, result);
   },
   'checkCartItems': (request, response) => {
     const input = request.table4.body.input;
-    const result = db.cart.checkCartItems(input);
+    const result = db.carts.checkCartItems(input);
     utils.handleRequest(response, null, result);
   },
   'getOrder': (request, response) => {
@@ -403,6 +416,11 @@ module.exports = {
       uuid: input.uuid,
       key: input.key
     });
+    utils.handleRequest(response, null, result);
+  },
+  'uploadFile': (request, response) => {
+    const input = request.table4.body.input;
+    const result = db.files.set(input);
     utils.handleRequest(response, null, result);
   }
 }

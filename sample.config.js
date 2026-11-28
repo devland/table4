@@ -12,11 +12,13 @@ module.exports = {
   dbPath: 'table4.db',
   tokenDuration: 3600000 * 8, // in milliseconds
   fractionalDigits: 2, // number of digits after decimal point in subtotals
-  users: { // main user types; define more in require/access.js
+  maxBodySize: 1024 * 1024 * 25, // in bytes
+  users: { // internal user type with corresponding custom defined user type; add custom defined user types in require/access.js
     // internalType: 'userDefinedType'
     system: 'system',
     admin: 'admin',
     client: 'client',
     everyone: 'everyone'
-  }
+  },
+  debug: false // set to true to show error stack trace
 }

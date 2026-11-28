@@ -1,5 +1,7 @@
 module.exports = function (options) {
   const { DatabaseSync } = require('node:sqlite');
+  const path = require('path');
+  const fs = require('fs');
   const utils = require('./utils.js');
   const generic = require('./db_generic.js');
   const pay = require('./payment');
@@ -10,10 +12,10 @@ module.exports = function (options) {
       return this.db.prepare('select * from tokens where token = :token').get(data);
     },
     add: function (data, duration) {
-      const query = this.db.prepare('insert into tokens (token, user_id, expires_at) values (:token, :user_id, :expires_at)');
+      const query = this.db.prepare('insert into tokens (token, user_id, expires_at) values (:token, :user_id, :expires_at) returning *');
       const expires_at = new Date();
       expires_at.setTime(expires_at.getTime() + duration);
-      return query.run({
+      return query.get({
         ...data,
         expires_at: expires_at.toISOString()
       });
@@ -366,7 +368,7 @@ module.exports = function (options) {
       }
     }
   }
-  this.cart = {
+  this.carts = {
     get: function (data) {
       const cart = this.db.prepare('select * from carts where uuid = :uuid').get({ uuid: data.uuid });
       if (!cart || cart.key != data.key) {
@@ -443,6 +445,69 @@ module.exports = function (options) {
       maxTime = maxTime.toISOString();
       this.db.prepare('delete from cart_items where uuid in (select uuid from carts where updated_at < :maxTime)').run({ maxTime });
       return this.db.prepare('delete from carts where updated_at < :maxTime').run({ maxTime });
+    }
+  }
+  this.files = {
+    get: function (data) {
+      const result = this.db.prepare('select * from files where for_table = :for_table and for_id = :for_id and type = :type order by place asc').all(data);
+      for (let item of result) {
+        item.path = uploadedFilePath(entry)(item);
+      }
+      return result;
+    },
+    set: function (data) {
+      try {
+        this.db.exec('begin');
+        data.entry.created_at = new Date().toISOString();
+        const binary = atob(data.binary);
+        data.entry.size = binary.length;
+        let oldEntry;
+        let result;
+        if (data.entry.id) {
+          oldEntry = this.db.prepare('select * from files where id = :id').get({ id: data.entry.id });
+          if (data.entry.remove) {
+            result = this.db.prepare('delete from files where id = :id returning *').get({ id: data.entry.id });
+          }
+          else {
+            delete data.entry.remove;
+            result = this.db.prepare('update files set for_table = :for_table, for_id = :for_id, type = :type, place = :place, name = :name, mime = :mime, size = :size, created_at = :created_at where id = :id returning *').get(data.entry);
+          }
+        }
+        else {
+          delete data.entry.remove;
+          result = this.db.prepare('insert into files (for_table, for_id, type, place, name, mime, size, created_at) values (:for_table, :for_id, :type, :place, :name, :mime, :size, :created_at) returning *').get(data.entry);
+        }
+        if (!result) {
+          throw 'no_such_file';
+        }
+        const filePath = uploadedFilePath(result);
+        if (oldEntry) {
+          deleteFile(path.join(config.base, uploadedFilePath(oldEntry).file));
+        }
+        if (!data.entry.remove) {
+          result.path = filePath.file;
+          fs.mkdirSync(path.join(config.base, filePath.dir), { recursive: true });
+          fs.appendFileSync(path.join(config.base, result.path), binary);
+        }
+        this.db.exec('commit');
+        return result;
+      }
+      catch (error) {
+        generic.rollback(this.db);
+        throw error;
+      }
+    }
+  }
+  const deleteFile = (filePath) => {
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  }
+  const uploadedFilePath = (entry) => {
+    const dir = `uploads/${entry.for_table}/${entry.type}`;
+    return {
+      dir,
+      file: `${dir}/${entry.id}_${entry.name}`
     }
   }
   const checkCartItems = function (basket) {

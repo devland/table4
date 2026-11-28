@@ -81,30 +81,11 @@ CREATE INDEX "reset_codes-user_id" ON "reset_codes" (
 CREATE INDEX "currencies-active" ON "currencies" (
 	"active"	ASC
 );
-CREATE INDEX "product_flags-key_value" ON "product_flags" (
-	"key"	ASC,
-	"value"	ASC
-);
 CREATE INDEX "product_flags-product_id" ON "product_flags" (
 	"product_id"	ASC
 );
 CREATE INDEX "tag_keys-active" ON "tag_keys" (
 	"active"	ASC
-);
-CREATE INDEX "tags-key_value" ON "tags" (
-	"key"	ASC,
-	"value"	ASC
-);
-CREATE INDEX "tags-table_id_key_language" ON "tags" (
-	"for_table"	ASC,
-	"for_id"	ASC,
-	"key"	ASC,
-	"language"	ASC
-);
-CREATE INDEX "tags-table_id_language" ON "tags" (
-	"for_table"	ASC,
-	"for_id"	ASC,
-	"language"	ASC
 );
 CREATE INDEX "carts-updated_at" ON "carts" (
 	"updated_at"	DESC
@@ -197,11 +178,56 @@ CREATE TABLE "order_history" (
 CREATE INDEX "order_history-author_id" ON "order_history" (
 	"user_id"	ASC
 );
-CREATE INDEX "order_history-order_id_created_at" ON "order_history" (
+CREATE INDEX "order_history-order_id,created_at" ON "order_history" (
 	"order_id"	ASC,
 	"created_at"	DESC
 );
-CREATE INDEX "order_history-status_created_at" ON "order_history" (
+CREATE INDEX "order_history-status,created_at" ON "order_history" (
 	"status"	ASC,
 	"created_at"	DESC
+);
+CREATE INDEX "product_flags-key,value" ON "product_flags" (
+	"key"	ASC,
+	"value"	ASC
+);
+CREATE INDEX "tags-for_table,for_id,key,language" ON "tags" (
+	"for_table"	ASC,
+	"for_id"	ASC,
+	"key"	ASC,
+	"language"	ASC
+);
+CREATE INDEX "tags-key,value" ON "tags" (
+	"key"	ASC,
+	"value"	ASC
+);
+CREATE INDEX "tags-for_table,for_id,language" ON "tags" (
+	"for_table"	ASC,
+	"for_id"	ASC,
+	"language"	ASC
+);
+CREATE TABLE "files" (
+	"id"	INTEGER,
+	"for_table"	TEXT NOT NULL,
+	"for_id"	INTEGER NOT NULL,
+	"type"	TEXT NOT NULL,
+	"place"	INTEGER NOT NULL DEFAULT 0,
+	"name"	TEXT NOT NULL,
+	"mime"	TEXT NOT NULL,
+	"size"	INTEGER NOT NULL,
+	"created_at"	TEXT NOT NULL,
+	PRIMARY KEY("id" AUTOINCREMENT)
+);
+CREATE INDEX "files-created_at" ON "files" (
+	"created_at"	DESC
+);
+CREATE INDEX "files-for_table,for_id,type" ON "files" (
+	"for_table"	ASC,
+	"for_id"	ASC,
+	"type"	ASC
+);
+CREATE INDEX "files-place" ON "files" (
+	"place"	ASC
+);
+CREATE INDEX "files-size" ON "files" (
+	"size"	DESC
 );

@@ -116,7 +116,7 @@ const ut = {
       response.writeHead(500, headers);
       response.write(JSON.stringify(error.stack ? {
         error: error.message || error,
-        stack: error.stack
+        stack: config.debug ? error.stack : undefined
       } : {
         error
       }));

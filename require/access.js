@@ -48,7 +48,8 @@ module.exports = {
     'getUsers',
     'getOwnOrders',
     'findOrders',
-    'updateOrderStatus'
+    'updateOrderStatus',
+    'uploadFile'
   ],
   admin: ['*']
 }
