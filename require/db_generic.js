@@ -354,6 +354,7 @@ module.exports = {
       entries[i].product_flags = {};
       entries[i].tags = {};
       entries[i].prices = {};
+      entries[i].files = {};
       ids.push(entries[i].id);
       map[entries[i].id] = i;
     }
@@ -380,6 +381,11 @@ module.exports = {
     const prices = this.db.prepare(`select * from prices where product_id in (${ids}) order by product_id asc`).all();
     for (let item of prices) {
       entries[map[item.product_id]].prices[item.currency] = utils.parseNumber(item.value);
+    }
+    const files = this.db.prepare(`select * from files where for_table = 'products' and for_id in (${ids}) order by for_id, type, place asc`).all();
+    for (let item of files) {
+      entries[map[item.for_id]].files[item.type] ??= [];
+      entries[map[item.for_id]].files[item.type].push(item);
     }
     return entries;
   },

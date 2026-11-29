@@ -6,6 +6,9 @@ module.exports = {
     'login',
     'sendPasswordResetCode',
     'resetPassword',
+    'getProductsByIds',
+    'findProducts',
+    
     'getCart',
     'updateCart',
     'checkCartItems',
@@ -49,7 +52,7 @@ module.exports = {
     'getOwnOrders',
     'findOrders',
     'updateOrderStatus',
-    'uploadFile'
+    'updatedFile'
   ],
   admin: ['*']
 }

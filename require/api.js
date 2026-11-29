@@ -38,8 +38,8 @@ module.exports = {
     });
     request.on('end', async () => {
       try {
-        body = request.headers['content-type'] == 'application/json' ? JSON.parse(data) : data;
-        const method = body.method || request.headers['table4-method'];
+        body = JSON.parse(data);
+        const method = body.method;
         if (method == 'request' || !module.exports[method]) {
           throw 'method_not_found';
         }
@@ -418,9 +418,9 @@ module.exports = {
     });
     utils.handleRequest(response, null, result);
   },
-  'uploadFile': (request, response) => {
+  'updateFile': (request, response) => {
     const input = request.table4.body.input;
-    const result = db.files.set(input);
+    const result = db.files.update(input);
     utils.handleRequest(response, null, result);
   }
 }

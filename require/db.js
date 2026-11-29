@@ -208,12 +208,6 @@ module.exports = function (options) {
       return generic.update.apply(this, ['prices', ['product_id', 'currency'], ['value'], data]);
     }
   }
-  this.order_history = {
-    get: function (data) {
-      let fields = utils.cleanKeys(data);
-      return this.db.prepare(`select * from order_history where ${fields.join(' and ')}`).all(data);
-    }
-  }
   this.orders = {
     get: function (data, limit = 10, offset = 0) {
       let fields = utils.cleanKeys(data);
@@ -433,7 +427,6 @@ module.exports = function (options) {
       const uuid = data.uuid;
       const cart = this.db.prepare('select * from carts where uuid = :uuid').get({ uuid });
       if (cart && cart.key != data.key) {
-        console.log(cart, data);
         throw 'wrong_uuid_key';
       }
       this.db.prepare('delete from cart_items where uuid = :uuid; delete from carts where uuid = :uuid').run({ uuid });
@@ -449,33 +442,33 @@ module.exports = function (options) {
   }
   this.files = {
     get: function (data) {
-      const result = this.db.prepare('select * from files where for_table = :for_table and for_id = :for_id and type = :type order by place asc').all(data);
+      const result = this.db.prepare('select * from files where for_table = :for_table and for_id = :for_id and type = :type order by type, place asc').all(data);
       for (let item of result) {
         item.path = uploadedFilePath(entry)(item);
       }
       return result;
     },
-    set: function (data) {
+    update: function (data) {
       try {
         this.db.exec('begin');
         data.entry.created_at = new Date().toISOString();
-        const binary = atob(data.binary);
-        data.entry.size = binary.length;
+        data.entry.size = 0;
         let oldEntry;
         let result;
-        if (data.entry.id) {
-          oldEntry = this.db.prepare('select * from files where id = :id').get({ id: data.entry.id });
-          if (data.entry.remove) {
-            result = this.db.prepare('delete from files where id = :id returning *').get({ id: data.entry.id });
-          }
-          else {
-            delete data.entry.remove;
-            result = this.db.prepare('update files set for_table = :for_table, for_id = :for_id, type = :type, place = :place, name = :name, mime = :mime, size = :size, created_at = :created_at where id = :id returning *').get(data.entry);
-          }
+        const id = data.entry.id;
+        if (id) {
+          oldEntry = this.db.prepare('select * from files where id = :id').get({ id });
+        }
+        if (data.entry.remove) {
+          result = this.db.prepare('delete from files where id = :id returning *').get({ id });
+        }
+        else if (oldEntry) {
+          delete data.entry.remove;
+          result = this.db.prepare('update files set for_table = :for_table, for_id = :for_id, type = :type, place = :place, name = :name, mime = :mime, size = :size, created_at = :created_at where id = :id returning *').get(data.entry);
         }
         else {
           delete data.entry.remove;
-          result = this.db.prepare('insert into files (for_table, for_id, type, place, name, mime, size, created_at) values (:for_table, :for_id, :type, :place, :name, :mime, :size, :created_at) returning *').get(data.entry);
+          result = this.db.prepare(`insert into files (${id ? 'id, ' : ''}for_table, for_id, type, place, name, mime, size, created_at) values (${id ? ':id, ' : ''}:for_table, :for_id, :type, :place, :name, :mime, :size, :created_at) returning *`).get(data.entry);
         }
         if (!result) {
           throw 'no_such_file';
@@ -485,6 +478,9 @@ module.exports = function (options) {
           deleteFile(path.join(config.base, uploadedFilePath(oldEntry).file));
         }
         if (!data.entry.remove) {
+          const binary = atob(data.binary);
+          this.db.prepare('update files set size = :size where id = :id').run({ id: result.id, size: binary.length });
+          result.size = binary.length;
           result.path = filePath.file;
           fs.mkdirSync(path.join(config.base, filePath.dir), { recursive: true });
           fs.appendFileSync(path.join(config.base, result.path), binary);
