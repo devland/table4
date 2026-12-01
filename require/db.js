@@ -333,7 +333,7 @@ module.exports = function (options) {
         if (!flow) {
           throw `wrong_flow@flow=${data.flow}`;
         }
-        let basket = self.cart.get.apply(this, [data]);
+        let basket = self.carts.get.apply(this, [data]);
         basket = checkCartItems.apply(this, [basket]);
         basket.cart.flow = data.flow;
         basket.cart.user_id = data.user_id || null;
@@ -349,7 +349,7 @@ module.exports = function (options) {
           delete basket.list[i].uuid;
           insertOrderItem.run(basket.list[i]);
         }
-        self.cart.remove.apply(this, [{ uuid: data.uuid, key: data.key }]);
+        self.carts.remove.apply(this, [{ uuid: data.uuid, key: data.key }]);
         const order_items = this.db.prepare('select * from order_items where order_id = :order_id').all({ order_id: order.id });
         const orderEntry = { order, order_items };
         await generic.processOrderStatus.apply(this, [flow, orderEntry, basket.cart.user_id]);
@@ -420,7 +420,7 @@ module.exports = function (options) {
       }
     },
     checkCartItems: function (data) {
-      let basket = self.cart.get.apply(this, [data]);
+      let basket = self.carts.get.apply(this, [data]);
       return checkCartItems.apply(this, [basket]);
     },
     remove: function (data) {
@@ -478,12 +478,11 @@ module.exports = function (options) {
           deleteFile(path.join(config.base, uploadedFilePath(oldEntry).file));
         }
         if (!data.entry.remove) {
-          const binary = atob(data.binary);
-          this.db.prepare('update files set size = :size where id = :id').run({ id: result.id, size: binary.length });
-          result.size = binary.length;
+          this.db.prepare('update files set size = :size where id = :id').run({ id: result.id, size: data.binary.length });
+          result.size = data.binary.length;
           result.path = filePath.file;
           fs.mkdirSync(path.join(config.base, filePath.dir), { recursive: true });
-          fs.appendFileSync(path.join(config.base, result.path), binary);
+          fs.appendFileSync(path.join(config.base, result.path), data.binary, 'binary');
         }
         this.db.exec('commit');
         return result;

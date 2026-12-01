@@ -23,11 +23,11 @@ module.exports = {
       }
       utils.log(`[${label}] [${response.statusCode}] ${request.url}/${body.method} (${benchmarkTime} ms, ${request.socket.remoteAddress})`, error);
     }
-    let data = '';
+    let data = Buffer.from('');
     let body = {};
     request.on('data', (chunk) => {
       try {
-        data += chunk;
+        data = Buffer.concat([data, chunk]);
         if (data.length > config.maxBodySize) {
           throw 'maxBodySize_exceeded';
         }
@@ -38,7 +38,14 @@ module.exports = {
     });
     request.on('end', async () => {
       try {
-        body = JSON.parse(data);
+        if (request.headers['table4-body']) {
+          body = JSON.parse(request.headers['table4-body']);
+          body.input ??= {};
+          body.input.binary = data;
+        }
+        else {
+          body = JSON.parse(data);
+        }
         const method = body.method;
         if (method == 'request' || !module.exports[method]) {
           throw 'method_not_found';
